@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Petrol finder</title>
+<meta name="description" content="Finds the petrol station in Victoria that costs you least, after your discounts and the drive.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23004b57'/%3E%3Cpath d='M16 5s8 9 8 14a8 8 0 0 1-16 0c0-5 8-14 8-14z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="wrap">
+  <h1>Petrol finder</h1>
+  <p id="asof">Loading prices…</p>
+  <form id="place"><button type="button" id="gps">Use my location</button>
+    <label for="where">or a suburb or postcode</label>
+    <input id="where" autocomplete="postal-code" enterkeyhint="search"><button>Search</button></form>
+  <button type="button" id="live" hidden>Check live prices</button>
+  <p id="msg" role="status"></p>
+  <div id="board" hidden></div>
+</div></header>
+<main class="wrap">
+  <section id="empty" hidden><h2>No prices saved yet</h2>
+    <p>Prices appear here after the first daily collection. Until then you can try the app with made-up stations.</p>
+    <button type="button" id="sample">Try it with made-up prices</button></section>
+  <section id="results" hidden><h2>Cheapest for the whole trip</h2>
+    <p id="basis"></p><ol id="list"></ol><button type="button" id="more" hidden>Show more stations</button></section>
+  <section id="when" hidden><h2>Is now a good time?</h2><p id="verdict"></p><svg id="chart" role="img" aria-label="Typical local price by day" hidden></svg></section>
+  <section><h2>Your discounts</h2>
+    <p>Only the best discount counts at each station. They are saved on this device only.</p>
+    <ul id="discounts"></ul>
+    <form id="add"><label>Brand<select id="d-brand" required></select></label>
+      <label>Cents off per litre<input id="d-cents" type="number" inputmode="decimal" min="0.1" max="100" step="0.1" required></label>
+      <label>Litre limit, if any<input id="d-max" type="number" inputmode="numeric" min="1" max="500"></label>
+      <label>Note<input id="d-note" maxlength="60" placeholder="e.g. needs a docket"></label>
+      <button>Add discount</button></form></section>
+  <section><h2>Your car</h2><div class="grid">
+    <label>Fuel<select id="fuel"></select></label>
+    <label>Litres per fill<input id="litres" type="number" inputmode="numeric" min="1" max="200"></label>
+    <label>Litres used per 100 km<input id="economy" type="number" inputmode="decimal" min="1" max="40" step="0.1"></label>
+    <label>Furthest drive, km<input id="radius" type="number" inputmode="numeric" min="1" max="200"></label></div></section>
+  <section><h2>Live prices</h2>
+    <p>Add a Google Maps key to check current prices near you. It is saved on this device only. Each check uses up to three of Google's free monthly searches.</p>
+    <div class="grid"><label>Google Maps key<input id="key" type="password" autocomplete="off" spellcheck="false"></label></div></section>
+</main>
+<footer class="wrap"><p>Daily fuel price data from Service Victoria, published about 24 hours after it was reported. Live prices from Google Maps. Check the current price in the Servo Saver section of the Service Victoria app before you drive. This app is not endorsed by the Victorian Government.</p></footer>
+<script type="module" src="app.js"></script></body></html>

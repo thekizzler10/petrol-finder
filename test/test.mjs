@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { buildSnapshot, addToMonth, priceDate, save } from '../scripts/collect.mjs';
+import { rank, bestDiscount, findPlace, trend, timing, straightKm } from '../site/logic.js';
+import { readPlace, merge, brandOf } from '../site/live.js';
+
+const detail = (id, price, extra = {}) => ({
+  fuelStation: { id, name: id, brandId: 'b1', address: '1 Main St, Carlton VIC 3000', location: { latitude: -37.81, longitude: 144.96 } },
+  fuelPrices: [{ fuelType: 'U91', price, isAvailable: true, ...extra }],
+});
+const brands = { brands: [{ id: 'b1', name: 'Shell' }] };
+
+test('price date is the previous day in Melbourne', () => {
+  assert.equal(priceDate(new Date('2026-12-22T20:00:00Z')), '2026-12-22'); // 7am on the 23rd
+  assert.equal(priceDate(new Date('2026-12-22T10:00:00Z')), '2026-12-21'); // 9pm on the 22nd
+});
+test('snapshot drops unavailable and nonsense prices', () => {
+  const s = buildSnapshot({ fuelPriceDetails: [detail('a', 180), detail('b', 180, { isAvailable: false }), detail('c', 999.9), detail('d', null)] }, brands, new Date());
+  assert.deepEqual(s.stations.map(x => x.id), ['a']);
+  assert.equal(s.stations[0].brand, 'Shell');
+});
+test('empty or malformed responses are refused', () => {
+  assert.throws(() => buildSnapshot({}, brands, new Date()));
+  assert.throws(() => buildSnapshot({ fuelPriceDetails: [] }, brands, new Date()));
+});
+test('history aligns new, missing, repeated and late days', () => {
+  const snap = o => ({ stations: Object.entries(o).map(([id, p]) => ({ id, p: { U91: p } })) });
+  let m = addToMonth(null, '2026-12-01', snap({ a: 180 }), 'U91');
+  m = addToMonth(m, '2026-12-03', snap({ b: 170 }), 'U91');
+  m = addToMonth(m, '2026-12-02', snap({ a: 175 }), 'U91');
+  m = addToMonth(m, '2026-12-03', snap({ b: 171 }), 'U91');
+  assert.deepEqual(m, { dates: ['2026-12-01', '2026-12-02', '2026-12-03'], prices: { a: [180, 175, null], b: [null, null, 171] } });
+});
+test('files are written and re-read', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'petrol-'));
+  for (const d of ['2026-11-30T20:00:00Z', '2026-12-01T20:00:00Z']) await save(dir, buildSnapshot({ fuelPriceDetails: [detail('a', 180)] }, brands, new Date(d)), ['U91']);
+  assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'index.json'))).months, ['2026-11', '2026-12']);
+  assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'history/U91-2026-12.json'))).dates, ['2026-12-01']);
+});
+
+const here = { lat: -37.8, lon: 144.96 };
+const st = (id, km, price, brand = 'X') => ({ id, brand, address: '', lat: here.lat + km / 1.3 / 111.195, lon: here.lon, p: { U91: price } });
+const opt = { here, fuel: 'U91', litres: 50, economy: 8, radius: 30, discounts: [] };
+
+test('distance is sane', () => assert.ok(Math.abs(straightKm(here, st('a', 13, 1)) - 10) < 0.01));
+test('a long drive for a small saving loses to the nearest station', () => {
+  // 1c cheaper saves 50c; 40 km return at 8 L/100 km burns about $5.73
+  assert.equal(rank([st('near', 1, 180), st('far', 20, 179)], opt).rows[0].s.id, 'near');
+});
+test('a long drive for a big saving wins, with the right arithmetic', () => {
+  const { rows } = rank([st('near', 1, 200), st('far', 10, 170)], opt);
+  assert.equal(rows[0].s.id, 'far');
+  assert.ok(Math.abs(rows[0].total - (85 + 20 * 0.08 * 1.7)) < 0.01);
+  assert.ok(Math.abs(rows[0].saving - (100 + 2 * 0.08 * 2 - 87.72)) < 0.01);
+});
+test('best discount wins, respects its cap and its switch, and does not stack', () => {
+  const ds = [{ brand: 'shell', cents: 4, on: true }, { brand: 'Shell', cents: 10, maxLitres: 10, on: true }, { brand: 'Shell', cents: 50, on: false }];
+  assert.equal(bestDiscount({ brand: 'Shell' }, ds, 50).saves, 2);
+  assert.equal(bestDiscount({ brand: 'BP' }, ds, 50), null);
+});
+test('place search matches whole words and postcodes', () => {
+  const s = [{ address: '1 Main St, Carlton VIC 3000', lat: 1, lon: 2 }, { address: '2 Rd, Kew VIC 3101', lat: 3, lon: 4 }];
+  assert.equal(findPlace(s, 'carlton').lat, 1);
+  assert.equal(findPlace(s, '3101').lat, 3);
+  assert.equal(findPlace(s, 'Carl'), null);
+});
+test('timing waits for four weeks then judges', () => {
+  const mk = a => a.map((mid, i) => ({ date: String(i), low: mid, mid }));
+  assert.equal(timing(mk([1, 2, 3])).ready, false);
+  assert.equal(timing(mk([...Array(27).fill(200), 170])).verdict, 'low');
+  assert.equal(timing(mk([170, ...Array(27).fill(200)])).verdict, 'high');
+  assert.equal(timing(mk(Array(28).fill(200))).verdict, 'steady');
+  assert.deepEqual(trend([{ dates: ['d'], prices: { a: [1], b: [3], c: [null] } }], ['a', 'b', 'c', 'z']), [{ date: 'd', low: 1, mid: 3 }]);
+});
+
+const place = (id, name, lat, cents, updateTime = '2026-12-22T09:00:00Z', currencyCode = 'AUD') => ({
+  id, displayName: { text: name }, formattedAddress: 'x', location: { latitude: lat, longitude: 144.96 },
+  fuelOptions: { fuelPrices: [{ type: 'SP91', updateTime, price: { currencyCode, units: String(Math.floor(cents / 100)), nanos: Math.round(cents % 100 * 1e7) } }] },
+});
+test('Google places are read as cents, skipping other currencies', () => {
+  assert.equal(readPlace(place('a', 'bp', -37.8, 195.9)).p.U91, 195.9);
+  assert.deepEqual(readPlace(place('a', 'bp', -37.8, 195.9, undefined, 'USD')).p, {});
+  assert.deepEqual(readPlace({ id: 'a', location: { latitude: 1, longitude: 2 } }).p, {});
+});
+test('live prices replace older ones, never newer ones, and match by brand and place', () => {
+  const gov = [{ id: '1', name: 'BP Carlton', brand: 'BP', address: '', lat: -37.8, lon: 144.96, p: { U91: 180 } }];
+  const when = Date.parse('2026-12-21T09:00:00Z');
+  const run = (...g) => merge(gov, g.map(readPlace), when);
+  assert.equal(run(place('a', 'bp', -37.8005, 190))[0].p.U91, 190);
+  assert.equal(run(place('a', 'bp', -37.8005, 190, '2026-12-19T00:00:00Z'))[0].p.U91, 180);
+  assert.equal(run(place('a', '7-Eleven', -37.8005, 190)).length, 2);
+  assert.equal(run(place('a', 'bp', -37.81, 190)).length, 2);
+  assert.equal(gov[0].p.U91, 180);
+});
+test('brand names agree across sources', () => {
+  assert.equal(brandOf('Shell Reddy Express Example'), 'Shell');
+  assert.equal(brandOf('United Petroleum Northtown'), 'United');
+  assert.equal(bestDiscount({ brand: '7-Eleven Pty Ltd' }, [{ brand: '7-Eleven', cents: 4, on: true }], 50).saves, 2);
+});
