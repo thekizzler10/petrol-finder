@@ -64,7 +64,7 @@ function fillForms() {
 function goTo(text) {
   const found = data && findPlace(data.stations, text);
   if (!found) { $('msg').textContent = data ? `No stations found with “${text}” in their address.` : 'Suburb search needs the daily prices. Use your location for now.'; return; }
-  here = found; live = null; my.place = text; remember();
+  here = found; live = null; if (!data.sample) { my.place = text; remember(); }
   $('msg').textContent = `Measuring from around ${found.label}.`;
   draw();
 }
@@ -187,8 +187,10 @@ $('key').addEventListener('change', () => { my.key = $('key').value.trim(); reme
 $('more').addEventListener('click', () => { shown += 15; draw(); });
 $('sample').addEventListener('click', async () => {
   const s = await import('./sample.js');
-  data = s.data; months = s.months; my.place ||= '3000';
+  data = s.data; months = s.months; live = null;
   ready();
+  $('where').value = '3000';
+  goTo('3000');
 });
 addEventListener('resize', () => { if (here) draw(); });
 start();
