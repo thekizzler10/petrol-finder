@@ -28,6 +28,10 @@ jobs:
         env:
           FUEL_API_KEY: ${{ secrets.FUEL_API_KEY }}
         run: |
+          if [ -z "$FUEL_API_KEY" ]; then
+            echo '::notice::No FUEL_API_KEY secret yet, so no prices were collected'
+            exit 0
+          fi
           node scripts/collect.mjs
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
