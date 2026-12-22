@@ -1,5 +1,5 @@
 import { rank, findPlace, trend, timing, MIN_DAYS } from './logic.js';
-import { livePrices, merge, brandOf, brandNames } from './live.js';
+import { livePrices, explain, merge, brandOf, brandNames } from './live.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
@@ -71,6 +71,7 @@ function goTo(text) {
 
 function age(s) {
   const t = s.seen?.[my.fuel];
+  if (t === 0) return 'Google Maps, update time not given';
   if (!t) return data?.sample ? '' : `Price from ${day(data.date)}`;
   const h = Math.max(0, (Date.now() - t) / 36e5);
   return `Google Maps, updated ${h < 1 ? 'in the last hour' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`}`;
@@ -177,9 +178,11 @@ $('live').addEventListener('click', async () => {
     if (from !== here) return;
     const priced = found.filter(g => g.p[my.fuel] !== undefined).length;
     live = merge(data?.stations ?? [], found, data ? Date.parse(data.fetchedAt) - 864e5 : 0);
-    $('msg').textContent = `Google Maps has prices for ${priced} of the ${found.length} stations checked.`;
-    $('empty').hidden = true;
+    const why = priced || !found.length ? '' : ` ${await explain(my.key, found)}`;
+    if (from !== here) return;
+    if (live.length) $('empty').hidden = true;
     draw();
+    $('msg').textContent = `Google Maps has prices for ${priced} of the ${found.length} stations checked.${why}`;
   } catch (e) { $('msg').textContent = `Couldn't get live prices: ${e.message}`; }
   finally { $('live').disabled = false; }
 });

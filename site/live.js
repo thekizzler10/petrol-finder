@@ -9,16 +9,17 @@ export const brandNames = BRANDS.map(b => b[0]);
 export const brandOf = name => BRANDS.find(b => b[1].test(name))?.[0] ?? name;
 
 export function readPlace(p) {
-  const prices = {}, seen = {};
+  const prices = {}, seen = {}, raw = [];
   for (const f of p.fuelOptions?.fuelPrices ?? []) {
     const fuel = Object.keys(TYPES).find(k => TYPES[k].includes(f.type));
+    raw.push(`${f.type ?? 'no type'} ${f.price?.currencyCode ?? 'no currency'}${f.updateTime ? '' : ' no time'}`);
     const cents = (Number(f.price?.units ?? 0) + (f.price?.nanos ?? 0) / 1e9) * 100;
-    if (!fuel || f.price?.currencyCode !== 'AUD' || cents < 50 || cents > 500 || !f.updateTime) continue;
+    if (!fuel || f.price?.currencyCode !== 'AUD' || cents < 50 || cents > 500) continue;
     prices[fuel] = Math.round(cents * 10) / 10;
-    seen[fuel] = Date.parse(f.updateTime);
+    seen[fuel] = Date.parse(f.updateTime) || 0; // 0 means Google gave no time
   }
   const name = p.displayName?.text ?? 'Petrol station';
-  return { id: `g:${p.id}`, name, brand: brandOf(name), address: p.formattedAddress ?? '', lat: p.location.latitude, lon: p.location.longitude, p: prices, seen };
+  return { id: `g:${p.id}`, name, brand: brandOf(name), address: p.formattedAddress ?? '', lat: p.location.latitude, lon: p.location.longitude, p: prices, seen, raw };
 }
 
 // Puts live prices over the delayed ones. The newer price wins for each fuel.
@@ -37,6 +38,25 @@ export function merge(stations, places, dataTime) {
   return out;
 }
 
+async function check(res) {
+  if (res.ok) return res.json();
+  throw new Error(res.status === 429 ? 'the daily limit has been reached' : (await res.json().catch(() => null))?.error?.message ?? `HTTP ${res.status}`);
+}
+
+// When a search returns no prices at all, asks for one station by itself and says what came back.
+export async function explain(key, places) {
+  const raw = [...new Set(places.flatMap(g => g.raw))];
+  if (raw.length) return `Google sent other fuels only: ${raw.join(', ')}.`;
+  let one;
+  try {
+    one = readPlace(await check(await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(places[0].id.slice(2))}`, {
+      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'id,displayName,location,fuelOptions' },
+    })));
+  } catch (e) { return `Google sent no fuel details, and checking one station failed: ${e.message}`; }
+  return one.raw.length ? `Google sent no fuel details in the search, but did for one station: ${one.raw.join(', ')}.`
+    : 'Google sent the stations but no fuel details at all, even for a single station.';
+}
+
 export async function nearby(key, centre, metres) {
   const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
     method: 'POST',
@@ -44,8 +64,7 @@ export async function nearby(key, centre, metres) {
     body: JSON.stringify({ includedTypes: ['gas_station'], maxResultCount: 20, rankPreference: 'DISTANCE', regionCode: 'AU',
       locationRestriction: { circle: { center: { latitude: centre.lat, longitude: centre.lon }, radius: metres } } }),
   });
-  if (!res.ok) throw new Error(res.status === 429 ? 'the daily limit has been reached' : (await res.json().catch(() => null))?.error?.message ?? `HTTP ${res.status}`);
-  return ((await res.json()).places ?? []).map(readPlace);
+  return ((await check(res)).places ?? []).map(readPlace);
 }
 
 // Each search returns 20 stations at most, so after the nearest ones, look again around
