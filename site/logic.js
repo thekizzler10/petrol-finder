@@ -18,6 +18,7 @@ export const OFFERS = [
 
 // 7-Eleven Price Lock: lasts 7 days, up to 150 litres, saves at most 25 cents a litre,
 // and cannot be combined with another fuel discount.
+export const LOCK_NOTE = 'your Price Lock';
 export const LOCK = { days: 7, litres: 150, maxCents: 25 };
 export const lockActive = (lock, fuel, now) => !!lock && lock.fuel === fuel && now >= lock.at && now < lock.at + LOCK.days * 864e5;
 
@@ -40,28 +41,76 @@ export function bestDiscount(station, discounts, litres, lockedAt = null, price 
   if (lockedAt !== null && brand === '7-eleven') {
     const cents = Math.round(Math.min(price - lockedAt, LOCK.maxCents) * 10) / 10;
     const saves = cents * Math.min(litres, LOCK.litres) / 100;
-    if (cents > 0 && (!best || saves > best.saves)) best = { brand: station.brand, cents, note: 'your Price Lock', saves };
+    if (cents > 0 && (!best || saves > best.saves)) best = { brand: station.brand, cents, note: LOCK_NOTE, saves };
   }
   return best;
 }
 
+// Victorian stations set each day's maximum price at 6am. Until the next 6am a price can only fall.
+const melbourneClock = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+function minuteOfDay(t) {
+  const part = Object.fromEntries(melbourneClock.formatToParts(t).map(x => [x.type, +x.value]));
+  return part.hour * 60 + part.minute;
+}
+export function lastReset(t) {
+  const at = Math.floor(t / 6e4) * 6e4 - (minuteOfDay(t) - 360 + 1440) % 1440 * 6e4;
+  return at + (360 - minuteOfDay(at)) * 6e4; // puts back the hour when daylight saving changed in between
+}
+export const nextReset = t => lastReset(lastReset(t) + 26 * 36e5);
+
+// Cents a litre added when ranking a price that may have gone up since it was seen. These are rules of thumb.
+export function ageRisk(seen, now) {
+  if (seen === undefined) return 0;
+  if (!seen) return 5; // the source gave no time
+  const reset = lastReset(now);
+  return seen >= reset ? 0 : Math.min(8, 2 + Math.floor((reset - seen) / 864e5));
+}
+
+// Accepts 189.9 or 1.899 and returns cents a litre, or null.
+export function parsePrice(text) {
+  const n = Number(String(text).trim().replace(/^\$/, '') || NaN), cents = Math.round((n < 10 ? n * 100 : n) * 10) / 10;
+  return cents >= 50 && cents <= 500 ? cents : null;
+}
+
+export const stillHolds = (at, now) => at <= now && now < nextReset(at);
+
+// Puts prices the user checked over the listed ones, unless the listed one is newer.
+export function withChecked(stations, checked, dataTime = 0, now = Date.now()) {
+  return stations.map(s => {
+    const out = { ...s, p: { ...s.p }, seen: { ...s.seen }, mine: {} };
+    for (const [fuel, c] of Object.entries(checked[s.id] ?? {})) {
+      if (!stillHolds(c.at, now) || c.at < (s.seen?.[fuel] ?? dataTime)) continue;
+      out.p[fuel] = c.price; out.seen[fuel] = c.at; out.mine[fuel] = true;
+    }
+    return out;
+  });
+}
+
+// Stations the user typed in themselves. Their distance only makes sense near where they were added.
+export const typedStations = (typed, here, now = Date.now()) => typed.filter(t => stillHolds(t.at, now) && straightKm(here, t) < 2)
+  .map(t => ({ id: t.id, name: t.name, brand: brandOf(t.name), address: '', lat: t.lat, lon: t.lon, km: t.km, p: { [t.fuel]: t.price }, seen: { [t.fuel]: t.at }, mine: { [t.fuel]: true } }));
+
 // Ranks stations by the whole trip: fuel after discount, plus fuel burned driving there and back.
-export function rank(stations, { here, fuel, litres, economy, radius, discounts, lock, now = Date.now() }) {
+// Older prices are ranked a little lower, but the costs shown never include that.
+export function rank(stations, { here, fuel, litres, economy, radius, discounts, lock, dataTime, now = Date.now() }) {
   const lockedAt = lockActive(lock, fuel, now) ? lock.price : null;
   const rows = [];
   for (const s of stations) {
     const price = s.p[fuel];
     if (price === undefined) continue;
-    const km = straightKm(here, s) * ROAD_FACTOR;
+    const km = s.km ?? straightKm(here, s) * ROAD_FACTOR;
     if (km > radius) continue;
     const discount = bestDiscount(s, discounts, litres, lockedAt, price);
     const fill = price * litres / 100 - (discount?.saves ?? 0);
     const drive = 2 * km * economy / 100 * price / 100;
-    rows.push({ s, price, km, discount, fill, drive, total: fill + drive, net: fill / litres * 100 });
+    // A locked price holds whatever the pump says, so its age doesn't matter.
+    const risk = discount?.note === LOCK_NOTE ? 0 : ageRisk(s.seen?.[fuel] ?? dataTime, now);
+    const total = fill + drive;
+    rows.push({ s, price, km, discount, fill, drive, risk, total, score: total + risk * litres / 100, net: fill / litres * 100 });
   }
   const nearest = rows.reduce((a, b) => (!a || b.km < a.km ? b : a), null);
   for (const r of rows) r.saving = nearest.total - r.total;
-  return { rows: rows.sort((a, b) => a.total - b.total || a.km - b.km), nearest };
+  return { rows: rows.sort((a, b) => a.score - b.score || a.km - b.km), nearest };
 }
 
 // Finds the centre of the stations whose address contains a suburb or postcode.

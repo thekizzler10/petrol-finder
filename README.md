@@ -14,7 +14,9 @@ Finds the petrol station in Victoria that costs least for the whole trip, counti
 
 ## Live prices (optional)
 
-The app can check current prices with the Google Maps Places API (New). Create a key, restrict it to the published site's address and to that API, set a daily quota, then enter it in the app under Live prices. The key stays in that browser. Never commit it. Google's results are shown but not saved, as its terms require, so the price history uses only the government data.
+The app can check current prices with the Google Maps Places API (New). Create a key, restrict it to the published site's address and to that API, set a daily quota, then enter it in the app under Live prices. The key stays in that browser. Never commit it. Google's results are shown but not saved, as its terms require, so the price history uses only the government data. Each check uses up to five searches.
+
+Prices you type in are kept on your device until the next 6am reset, when stations can set a new maximum. Prices seen before the last reset are ranked slightly lower because they may have gone up.
 
 Run the tests with `npm test`. Only Unleaded 91 history is kept; set `FUELS` (for example `U91,P98`) on the collection step to keep more.
 

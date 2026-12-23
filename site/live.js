@@ -1,6 +1,6 @@
 // Live pump prices from Google Maps (Places API). The key stays in this browser and goes only to Google.
 // Google's terms don't allow saving its place details, so nothing from here is stored.
-import { straightKm } from './logic.js';
+import { straightKm, ROAD_FACTOR } from './logic.js';
 
 const TYPES = { U91: ['SP91', 'REGULAR_UNLEADED'], E10: ['SP91_E10', 'E10'], P95: ['SP95'], P98: ['SP98'], DSL: ['DIESEL'], PDSL: ['DIESEL_PLUS'], LPG: ['LPG'], E85: ['E85'] };
 const BRANDS = [['7-Eleven', /7.?eleven/i], ['Ampol', /ampol|eg australia/i], ['Shell', /shell|reddy express/i], ['BP', /\bbp\b/i], ['United', /\bunited\b/i], ['Mobil', /mobil/i],
@@ -67,18 +67,29 @@ export async function nearby(key, centre, metres) {
   return ((await check(res)).places ?? []).map(readPlace);
 }
 
-// Each search returns 20 stations at most, so after the nearest ones, look again around
-// the best far stations. Three searches at most, to stay inside Google's free allowance.
-export async function livePrices(key, here, radiusKm, candidates) {
+export const MAX_SEARCHES = 5;
+
+// Four points around the user, just past the area the first search covered.
+export function around(here, reachKm, radiusKm) {
+  const d = Math.min(reachKm * 1.7, radiusKm / ROAD_FACTOR * 0.8);
+  const dLat = d / 111.2, dLon = dLat / Math.cos(here.lat * Math.PI / 180);
+  return [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([a, b]) => ({ lat: here.lat + a * dLat, lon: here.lon + b * dLon }));
+}
+
+// Each search returns 20 stations at most. After the nearest ones, look around the best far
+// stations if the daily prices suggest any, then in the four directions around the user.
+export async function livePrices(key, here, radiusKm, candidates, counted = () => {}) {
   const found = new Map();
-  const search = async (at, m) => { for (const g of await nearby(key, at, m)) found.set(g.id, g); };
-  await search(here, Math.min(radiusKm * 1000, 50000));
-  let extra = 0;
-  for (const c of candidates) {
-    if (extra === 2) break;
-    if ([...found.values()].some(g => straightKm(g, c) < 0.3)) continue;
-    extra++;
-    try { await search(c, 3000); } catch { break; }
+  const search = async (at, m) => { counted(); const got = await nearby(key, at, m); for (const g of got) found.set(g.id, g); return got; };
+  const first = await search(here, Math.min(radiusKm * 1000, 50000));
+  const reach = Math.max(0, ...first.map(g => straightKm(here, g)));
+  if (first.length < 20 || reach * ROAD_FACTOR >= radiusKm) return [...found.values()];
+  let left = MAX_SEARCHES - 1;
+  for (const at of [...candidates.map(c => ({ ...c, near: 0.3 })), ...around(here, reach, radiusKm).map(c => ({ ...c, near: 0 }))]) {
+    if (!left) break;
+    if ([...found.values()].some(g => straightKm(g, at) < at.near)) continue;
+    left--;
+    try { await search(at, at.near ? 3000 : Math.max(3000, reach * 1300)); } catch { break; }
   }
   return [...found.values()];
 }
