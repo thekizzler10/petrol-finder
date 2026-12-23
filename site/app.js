@@ -1,4 +1,4 @@
-import { rank, findPlace, trend, timing, MIN_DAYS } from './logic.js';
+import { rank, findPlace, trend, timing, MIN_DAYS, OFFERS, LOCK, lockActive, lockOffer } from './logic.js';
 import { livePrices, explain, merge, brandOf, brandNames } from './live.js';
 
 const $ = id => document.getElementById(id);
@@ -6,7 +6,7 @@ const el = (tag, text = '', cls = '') => Object.assign(document.createElement(ta
 const money = n => `$${n.toFixed(2)}`;
 const day = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
 
-const defaults = { fuel: 'U91', litres: 45, economy: 8, radius: 30, discounts: [], place: '', key: '' };
+const defaults = { fuel: 'U91', litres: 45, economy: 8, radius: 30, discounts: [], place: '', key: '', offers: [], lock: null };
 let my = { ...defaults };
 try { my = { ...defaults, ...JSON.parse(localStorage.getItem('petrol')) }; } catch { /* start fresh */ }
 const remember = () => { try { localStorage.setItem('petrol', JSON.stringify(my)); } catch { /* private browsing */ } };
@@ -58,7 +58,9 @@ function fillForms() {
   $('where').value = my.place;
   $('key').value = my.key;
   $('live').hidden = !my.key;
+  drawOffers();
   drawDiscounts();
+  drawLock();
 }
 
 function goTo(text) {
@@ -79,8 +81,36 @@ function age(s) {
 
 const directions = s => Object.assign(el('a', 'Directions'), { href: `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`, target: '_blank', rel: 'noopener' });
 
+const allDiscounts = () => [...OFFERS.filter(o => my.offers.includes(o.id)).map(o => ({ ...o, on: true })), ...my.discounts];
+
+function drawOffers() {
+  $('offers').replaceChildren(...OFFERS.map(o => {
+    const li = el('li'), label = el('label'), text = el('span', `${o.brand}: ${o.cents}c off a litre${o.maxLitres ? `, up to ${o.maxLitres} L` : ''} (${o.note})`);
+    const box = Object.assign(el('input'), { type: 'checkbox', checked: my.offers.includes(o.id) });
+    box.addEventListener('change', () => { my.offers = box.checked ? [...my.offers, o.id] : my.offers.filter(i => i !== o.id); remember(); draw(); });
+    if (o.warning) text.append(el('small', o.warning));
+    label.append(box, text); li.append(label);
+    return li;
+  }));
+}
+
+function drawLock() {
+  const locked = lockActive(my.lock, my.fuel, Date.now());
+  const ends = locked && new Date(my.lock.at + LOCK.days * 864e5).toLocaleString('en-AU', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  $('lock-now').textContent = locked ? `Locked at ${my.lock.price.toFixed(1)} until ${ends}. The ranking counts it at 7-Eleven.`
+    : my.lock && my.lock.fuel === my.fuel ? 'Your last lock has ended.' : 'No lock running.';
+  $('lock-clear').hidden = !my.lock;
+  const offer = here ? lockOffer(stations(), here, my.fuel) : null;
+  if (!offer) { $('lock-advice').textContent = 'Load 7-Eleven prices near you to see what a lock might cost.'; return; }
+  const t = timing(trend(months, stations().map(s => s.id).filter(id => months.some(m => m.prices[id]))));
+  const when = !t.ready ? `Advice on when to lock starts after ${MIN_DAYS} days of saved prices.`
+    : { low: 'Prices are near their recent low, so this looks like a good time to lock.', high: 'Prices are near their recent high, so waiting is probably better.', middle: 'Prices are mid-range.', steady: 'Prices have barely moved, so a lock is unlikely to save much.' }[t.verdict];
+  $('lock-advice').textContent = `7-Eleven would probably offer about ${offer.p[my.fuel].toFixed(1)} (${offer.name}). ${when}`;
+}
+
 function draw() {
-  const { rows, nearest } = here && stations().length ? rank(stations(), { here, ...my }) : { rows: [] };
+  drawLock();
+  const { rows, nearest } = here && stations().length ? rank(stations(), { here, ...my, discounts: allDiscounts() }) : { rows: [] };
   $('board').hidden = $('results').hidden = $('when').hidden = !rows.length;
   if (!rows.length) {
     if (here && stations().length) $('msg').textContent = `No stations with this fuel within ${my.radius} km. Try a longer drive.`;
@@ -157,6 +187,13 @@ $('gps').addEventListener('click', () => {
     draw();
   }, () => { $('msg').textContent = "Couldn't get your location. Allow it in your browser settings, or search for a suburb."; }, { timeout: 15000, maximumAge: 60000 });
 });
+$('lock').addEventListener('submit', e => {
+  e.preventDefault();
+  const at = $('lock-at').value ? new Date($('lock-at').value).getTime() : Date.now();
+  my.lock = { price: +$('lock-price').value, at, fuel: my.fuel };
+  remember(); e.target.reset(); draw();
+});
+$('lock-clear').addEventListener('click', () => { my.lock = null; remember(); draw(); });
 $('add').addEventListener('submit', e => {
   e.preventDefault();
   if (!$('d-brand').value) return;
@@ -173,7 +210,7 @@ $('live').addEventListener('click', async () => {
   const from = here;
   $('live').disabled = true; $('msg').textContent = 'Checking live prices…';
   try {
-    const best = data ? rank(data.stations, { here, ...my }).rows.slice(0, 10).map(r => r.s) : [];
+    const best = data ? rank(data.stations, { here, ...my, discounts: allDiscounts() }).rows.slice(0, 10).map(r => r.s) : [];
     const found = await livePrices(my.key, here, my.radius, best);
     if (from !== here) return;
     const priced = found.filter(g => g.p[my.fuel] !== undefined).length;

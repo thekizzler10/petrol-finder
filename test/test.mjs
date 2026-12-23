@@ -4,7 +4,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildSnapshot, addToMonth, priceDate, save } from '../scripts/collect.mjs';
-import { rank, bestDiscount, findPlace, trend, timing, straightKm } from '../site/logic.js';
+import { OFFERS, lockActive, lockOffer, rank, bestDiscount, findPlace, trend, timing, straightKm } from '../site/logic.js';
 import { readPlace, merge, brandOf } from '../site/live.js';
 
 const detail = (id, price, extra = {}) => ({
@@ -99,4 +99,25 @@ test('brand names agree across sources', () => {
   assert.equal(brandOf('Shell Reddy Express Example'), 'Shell');
   assert.equal(brandOf('United Petroleum Northtown'), 'United');
   assert.equal(bestDiscount({ brand: '7-Eleven Pty Ltd' }, [{ brand: '7-Eleven', cents: 4, on: true }], 50).saves, 2);
+});
+
+const t0 = Date.parse('2026-12-23T00:00:00Z');
+const lock = { price: 170, at: t0, fuel: 'U91' };
+const lockRank = (price, extra = {}) => rank([st('a', 1, price, '7-Eleven')], { ...opt, lock, now: t0 + 1000, ...extra }).rows[0];
+test('a Price Lock lowers 7-Eleven, is capped at 25c and never stacks', () => {
+  assert.equal(lockRank(190).fill, 85);
+  assert.equal(lockRank(210).fill, 92.5);
+  assert.equal(lockRank(165).discount, null);
+  assert.equal(lockRank(172, { discounts: [OFFERS[0]].map(o => ({ ...o, on: true })) }).discount.note, 'Linkt Rewards');
+  assert.equal(lockRank(190, { discounts: [{ ...OFFERS[0], on: true }] }).discount.note, 'your Price Lock');
+  assert.equal(rank([st('b', 1, 190, 'Ampol')], { ...opt, lock, now: t0 }).rows[0].discount, null);
+});
+test('a lock lasts 7 days and only for its fuel', () => {
+  assert.equal(lockActive(lock, 'U91', t0 + 7 * 864e5 - 1), true);
+  assert.equal(lockActive(lock, 'U91', t0 + 7 * 864e5), false);
+  assert.equal(lockActive(lock, 'P98', t0), false);
+});
+test('the likely lock price is the cheapest of the five closest 7-Elevens', () => {
+  const s = [1, 2, 3, 4, 5, 6].map(k => st(`s${k}`, k, k === 6 ? 100 : 180 + k, '7-Eleven'));
+  assert.equal(lockOffer([...s, st('x', 0, 90, 'BP')], here, 'U91').id, 's1');
 });

@@ -10,8 +10,27 @@ export function straightKm(a, b) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+// Well-known offers anyone can tick. They are off until ticked.
+export const OFFERS = [
+  { id: 'linkt', brand: '7-Eleven', cents: 6, maxLitres: 120, note: 'Linkt Rewards' },
+  { id: 'woolworths', brand: 'Ampol', cents: 4, maxLitres: null, note: 'Woolworths $30 shop' },
+  { id: 'racv', brand: 'Ampol', cents: 5, maxLitres: 150, note: 'RACV app', warning: 'Reported to have ended on 21 September 2026. Check the RACV app before relying on it.' },
+];
+
+// 7-Eleven Price Lock: lasts 7 days, up to 150 litres, saves at most 25 cents a litre,
+// and cannot be combined with another fuel discount.
+export const LOCK = { days: 7, litres: 150, maxCents: 25 };
+export const lockActive = (lock, fuel, now) => !!lock && lock.fuel === fuel && now >= lock.at && now < lock.at + LOCK.days * 864e5;
+
+// The app offers the cheapest price among the five closest 7-Elevens.
+export function lockOffer(stations, here, fuel) {
+  return stations.filter(s => brandOf(s.brand || s.name) === '7-Eleven' && s.p[fuel] !== undefined)
+    .sort((a, b) => straightKm(here, a) - straightKm(here, b)).slice(0, 5)
+    .reduce((a, b) => (!a || b.p[fuel] < a.p[fuel] ? b : a), null);
+}
+
 // The single best discount that applies. Discounts are not added together.
-export function bestDiscount(station, discounts, litres) {
+export function bestDiscount(station, discounts, litres, lockedAt = null, price = 0) {
   const brand = brandOf(station.brand).toLowerCase();
   let best = null;
   for (const d of discounts) {
@@ -19,18 +38,24 @@ export function bestDiscount(station, discounts, litres) {
     const saves = d.cents * Math.min(litres, d.maxLitres || Infinity) / 100;
     if (!best || saves > best.saves) best = { ...d, saves };
   }
+  if (lockedAt !== null && brand === '7-eleven') {
+    const cents = Math.round(Math.min(price - lockedAt, LOCK.maxCents) * 10) / 10;
+    const saves = cents * Math.min(litres, LOCK.litres) / 100;
+    if (cents > 0 && (!best || saves > best.saves)) best = { brand: station.brand, cents, note: 'your Price Lock', saves };
+  }
   return best;
 }
 
 // Ranks stations by the whole trip: fuel after discount, plus fuel burned driving there and back.
-export function rank(stations, { here, fuel, litres, economy, radius, discounts }) {
+export function rank(stations, { here, fuel, litres, economy, radius, discounts, lock, now = Date.now() }) {
+  const lockedAt = lockActive(lock, fuel, now) ? lock.price : null;
   const rows = [];
   for (const s of stations) {
     const price = s.p[fuel];
     if (price === undefined) continue;
     const km = straightKm(here, s) * ROAD_FACTOR;
     if (km > radius) continue;
-    const discount = bestDiscount(s, discounts, litres);
+    const discount = bestDiscount(s, discounts, litres, lockedAt, price);
     const fill = price * litres / 100 - (discount?.saves ?? 0);
     const drive = 2 * km * economy / 100 * price / 100;
     rows.push({ s, price, km, discount, fill, drive, total: fill + drive, net: fill / litres * 100 });

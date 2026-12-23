@@ -24,12 +24,19 @@
   <section id="when" hidden><h2>Is now a good time?</h2><p id="verdict"></p><svg id="chart" role="img" aria-label="Typical local price by day" hidden></svg></section>
   <section><h2>Your discounts</h2>
     <p>Only the best discount counts at each station. They are saved on this device only.</p>
+    <ul id="offers"></ul>
     <ul id="discounts"></ul>
     <form id="add"><label>Brand<select id="d-brand" required></select></label>
       <label>Cents off per litre<input id="d-cents" type="number" inputmode="decimal" min="0.1" max="100" step="0.1" required></label>
       <label>Litre limit, if any<input id="d-max" type="number" inputmode="numeric" min="1" max="500"></label>
       <label>Note<input id="d-note" maxlength="60" placeholder="e.g. needs a docket"></label>
       <button>Add discount</button></form></section>
+  <section><h2>7-Eleven Price Lock</h2>
+    <p id="lock-now"></p><p id="lock-advice"></p>
+    <form id="lock"><label>Price you locked, cents a litre<input id="lock-price" type="number" inputmode="decimal" min="50" max="500" step="0.1" required></label>
+      <label>When you locked it, if not just now<input id="lock-at" type="datetime-local"></label>
+      <button>Save lock</button></form>
+    <button type="button" id="lock-clear" hidden>Clear lock</button></section>
   <section><h2>Your car</h2><div class="grid">
     <label>Fuel<select id="fuel"></select></label>
     <label>Litres per fill<input id="litres" type="number" inputmode="numeric" min="1" max="200"></label>

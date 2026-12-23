@@ -22,10 +22,12 @@ ol,ul{list-style:none;margin:0;padding:0}
 #list b{font-size:24px;line-height:1.2;text-align:right;font-variant-numeric:tabular-nums}
 #list span,#basis,footer{color:var(--soft);font-size:14px}#list .r{text-align:right}#list .good{color:var(--hot);font-weight:650}
 a{color:var(--link)}#list a{display:inline-block;padding:6px 0}
-#discounts li{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-#discounts label{flex:1;display:flex;gap:12px;align-items:center;min-height:44px}#discounts input{width:22px;min-height:22px;flex:none;accent-color:var(--band)}
+#offers li,#discounts li{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+#offers label,#discounts label{flex:1;display:flex;gap:12px;align-items:center;min-height:44px}#offers input,#discounts input{width:22px;min-height:22px;flex:none;accent-color:var(--band)}
 #discounts button{width:auto;background:none;color:var(--hot)}
-#add,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-top:12px}#add button{grid-column:1/-1}
-#add label,.grid label{font-size:14px}
+#offers span{flex:1}#offers small{display:block;color:var(--hot);font-size:13px}
+#lock-clear{margin-top:8px}
+#lock,#add,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-top:12px}#lock button,#add button{grid-column:1/-1}
+#lock label,#add label,.grid label{font-size:14px}
 #chart{width:100%;height:190px;display:block}#chart text{fill:var(--soft);font-size:13px}
 footer{padding-block:24px}
