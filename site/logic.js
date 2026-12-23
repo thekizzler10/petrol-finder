@@ -14,7 +14,6 @@ export function straightKm(a, b) {
 export const OFFERS = [
   { id: 'linkt', brand: '7-Eleven', cents: 6, maxLitres: 120, note: 'Linkt Rewards' },
   { id: 'woolworths', brand: 'Ampol', cents: 4, maxLitres: null, note: 'Woolworths $30 shop' },
-  { id: 'racv', brand: 'Ampol', cents: 5, maxLitres: 150, note: 'RACV app', warning: 'Reported to have ended on 21 September 2026. Check the RACV app before relying on it.' },
 ];
 
 // 7-Eleven Price Lock: lasts 7 days, up to 150 litres, saves at most 25 cents a litre,

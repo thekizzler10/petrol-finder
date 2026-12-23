@@ -88,7 +88,6 @@ function drawOffers() {
     const li = el('li'), label = el('label'), text = el('span', `${o.brand}: ${o.cents}c off a litre${o.maxLitres ? `, up to ${o.maxLitres} L` : ''} (${o.note})`);
     const box = Object.assign(el('input'), { type: 'checkbox', checked: my.offers.includes(o.id) });
     box.addEventListener('change', () => { my.offers = box.checked ? [...my.offers, o.id] : my.offers.filter(i => i !== o.id); remember(); draw(); });
-    if (o.warning) text.append(el('small', o.warning));
     label.append(box, text); li.append(label);
     return li;
   }));

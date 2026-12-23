@@ -25,7 +25,7 @@ a{color:var(--link)}#list a{display:inline-block;padding:6px 0}
 #offers li,#discounts li{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 #offers label,#discounts label{flex:1;display:flex;gap:12px;align-items:center;min-height:44px}#offers input,#discounts input{width:22px;min-height:22px;flex:none;accent-color:var(--band)}
 #discounts button{width:auto;background:none;color:var(--hot)}
-#offers span{flex:1}#offers small{display:block;color:var(--hot);font-size:13px}
+#offers span{flex:1}
 #lock-clear{margin-top:8px}
 #lock,#add,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-top:12px}#lock button,#add button{grid-column:1/-1}
 #lock label,#add label,.grid label{font-size:14px}
