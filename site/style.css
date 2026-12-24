@@ -8,6 +8,7 @@ body{margin:0;padding-bottom:calc(64px + env(safe-area-inset-bottom,0px));backgr
 header,.band{background:var(--band);color:#fff}header{padding:14px 0 10px}.band{padding-bottom:20px}
 h1{font-size:22px;font-weight:800;line-height:1.1;margin:0}h2{font-size:23px;font-weight:800;line-height:1.2;margin:0 0 8px}
 p{margin:0 0 12px}#asof{margin:2px 0 0;color:#cfe5e8;font-size:15px}
+#update{margin-top:10px;background:#fff;color:#003a44}
 #msg{margin:4px 0 0;font-size:15px}p:empty{display:none}
 section{padding:26px 0;border-bottom:1px solid var(--line)}section:last-child{border:0}
 input,select,button{font:inherit;min-height:46px;border-radius:8px;padding:8px 12px;width:100%}

@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Petrol finder</title>
 <meta name="description" content="Finds the petrol station in Victoria that costs you least, after your discounts and the drive.">
+<meta name="version" content="dev">
 <meta name="theme-color" content="#004b57">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png">
@@ -11,7 +12,30 @@
 <header><div class="wrap">
   <h1>Petrol finder</h1>
   <p id="asof" role="status">Loading prices…</p>
+  <button type="button" id="update" hidden>Update to the newest version</button>
 </div></header>
+<script>
+// Moves to the newest version when the app opens. If it was left open, offers a button instead.
+{
+  const mine = document.querySelector('meta[name=version]').content;
+  const newest = async () => {
+    const res = await fetch('version.txt', { cache: 'no-store' });
+    const v = res.ok ? (await res.text()).trim() : '';
+    return /^[\w-]+$/.test(v) && v !== mine ? v : null;
+  };
+  const go = v => location.replace(`./?v=${v}${location.hash}`);
+  if (mine !== 'dev') {
+    newest().then(v => { if (v && !location.search.includes(v)) go(v); }).catch(() => {});
+    const button = document.getElementById('update');
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden) return;
+      const v = await newest().catch(() => null);
+      button.hidden = !v;
+      button.onclick = () => go(v);
+    });
+  }
+}
+</script>
 <main>
 <div data-view="prices">
   <div class="band"><div class="wrap">

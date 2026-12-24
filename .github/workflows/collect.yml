@@ -37,6 +37,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add site/data
           git diff --cached --quiet || (git commit -m 'Add daily prices' && git push)
+      - run: node scripts/stamp.mjs site "${GITHUB_SHA::7}"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
