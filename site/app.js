@@ -30,7 +30,7 @@ async function load(url) {
 async function start() {
   try { data = await load('data/latest.json'); }
   catch { $('asof').textContent = "Couldn't load prices. Check your connection and reload."; return; }
-  if (!data) { $('asof').textContent = 'Waiting for the first prices.'; $('empty').hidden = false; fillForms(); return; }
+  if (!data) { $('asof').textContent = ''; $('empty').hidden = false; fillForms(); return; }
   await loadHistory();
   ready();
 }
@@ -80,13 +80,18 @@ function goTo(text) {
 
 function ago(t) {
   const h = Math.max(0, (Date.now() - t) / 36e5);
-  return h < 1 ? 'in the last hour' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`;
+  return h < 1 ? 'under 1 h ago' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`;
 }
 function age(s) {
   const t = s.seen?.[my.fuel];
   if (s.mine?.[my.fuel]) return `You checked ${ago(t)}`;
   if (t === 0) return 'Update time unknown';
   return t ? `Updated ${ago(t)}` : `Price from ${day(data.date)}`;
+}
+// "12 Example Rd, Carlton VIC 3000, Australia" becomes "Example Rd, Carlton", to tell apart stations with the same name.
+function street(s) {
+  const [road = '', suburb = ''] = s.address.split(',').map(t => t.trim());
+  return [road.replace(/^\d[\w/-]*\s+(?=\D)/, ''), suburb.replace(/\s+VIC\b.*$/i, '')].filter(Boolean).join(', ');
 }
 const COLOURS = { '7-Eleven': ['7E', '#00704a'], Ampol: ['Am', '#1f3fae'], Shell: ['Sh', '#ffd500', '#7a0f0f'], BP: ['BP', '#007a33'], United: ['Un', '#d4401b'], Mobil: ['Mo', '#0b4ea2'], Costco: ['Co', '#b3122e'], Liberty: ['Li', '#23408e'], Metro: ['Me', '#6a2c91'] };
 function badge(s) {
@@ -151,7 +156,7 @@ function row(r, nearest, low, span) {
   const third = span < 0.5 ? 1 : Math.min(2, Math.floor((r.net - low) / span * 3));
   const cost = el('span', '', `cost ${['low', 'mid', 'high'][third]}`);
   const diff = r === nearest ? 'Nearest to you' : r.saving >= 0.005 ? `Saves ${money(r.saving)}` : `Costs ${money(-r.saving)} more`;
-  text.append(el('strong', r.s.name), el('small', `${r.km.toFixed(1)} km · ${diff}`), el('small', age(r.s), r.risk ? 'stale' : ''));
+  text.append(el('strong', r.s.name), ...(r.s.address ? [el('small', street(r.s))] : []), el('small', `${r.km.toFixed(1)} km, ${diff[0].toLowerCase()}${diff.slice(1)}`), el('small', age(r.s), r.risk ? 'stale' : ''));
   cost.append(el('b', r.net.toFixed(1)), el('small', `${money(r.total)} all up`));
   head.append(badge(r.s), text, cost);
   if (r.s.address) more.append(el('p', r.s.address));
@@ -185,20 +190,22 @@ function draw() {
     : top.saving >= 0.005 ? `Saves ${money(top.saving)} compared with ${nearest.s.name}, your nearest, after paying for the drive.`
     : `${nearest.s.name} is nearer, but its price may be out of date.`;
   const name = el('div', '', 'name'), price = el('div', '', 'price'), text = el('div', '', 'why');
-  name.append(badge(top.s), top.s.name);
-  price.append(el('b', top.net.toFixed(1)), el('span', `cents a litre${top.discount ? ' after your discount' : ''}`));
-  text.append(el('p', why), el('p', `${top.km.toFixed(1)} km away. ${top.discount ? `${top.price.toFixed(1)} at the pump. ` : ''}${age(top.s)}.`), directions(top.s));
+  const title = el('span', top.s.name);
+  if (top.s.address) title.append(el('small', street(top.s)));
+  name.append(badge(top.s), title);
+  price.append(el('b', top.net.toFixed(1)), el('span', top.discount ? `cents a litre\nafter ${top.discount.cents}c off` : 'cents a litre'));
+  text.append(el('p', `${top.km.toFixed(1)} km away${top.discount ? `, ${top.price.toFixed(1)} at the pump` : ''}`, 'facts'), el('p', why), el('p', age(top.s), top.risk ? 'stale' : ''), directions(top.s));
   $('board').replaceChildren(name, price, text);
 
   const three = rows.slice(0, 3), done = three.filter(r => r.s.mine?.[my.fuel]).length;
   $('top3').replaceChildren(...three.map((r, i) => {
     const li = el('li'), mine = r.s.mine?.[my.fuel];
-    li.append(el('strong', r.s.name), el('small', `${mine ? 'You entered' : 'Listed at'} ${r.price.toFixed(1)}. ${age(r.s)}.`), editor(r, `c-${i}`));
+    li.append(el('strong', r.s.name), ...(r.s.address ? [el('small', street(r.s), 'at')] : []), el('small', `${mine ? 'You entered' : 'Listed at'} ${r.price.toFixed(1)}. ${age(r.s)}.`), editor(r, `c-${i}`));
     return li;
   }));
   $('checked').textContent = done === three.length ? `All ${done} checked. Your prices are kept until 6am.` : done ? `${done} of ${three.length} checked. The order updates as you go.` : '';
 
-  $('basis').textContent = `Filling ${my.litres} L, plus fuel for the return drive. Green prices are the cheapest third, red the dearest. Tap a station for more.`;
+  $('basis').textContent = `For ${my.litres} L plus the return drive. Green is cheapest, red is dearest. Tap a station for more.`;
   const nets = rows.map(r => r.net), low = Math.min(...nets), span = Math.max(...nets) - low;
   $('list').replaceChildren(...rows.slice(0, shown).map(r => row(r, nearest, low, span)));
   $('more').hidden = rows.length <= shown;
@@ -309,7 +316,8 @@ async function checkLive() {
     if (from !== here) return;
     if (live.length) $('empty').hidden = true;
     draw();
-    $('msg').textContent = `Google Maps has prices for ${priced} of the ${found.length} stations checked.${why}`;
+    $('asof').textContent = `Google prices for ${priced} of ${found.length} stations`;
+    $('msg').textContent = why.trim();
   } catch (e) { $('msg').textContent = `Couldn't get current prices: ${e.message}`; }
   finally { remember(); drawUsed(); }
 }
