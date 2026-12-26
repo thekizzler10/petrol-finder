@@ -2,7 +2,7 @@
 <html lang="en-AU"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Petrol finder</title>
-<meta name="description" content="Finds the petrol station in Victoria that costs you least, after your discounts and the drive.">
+<meta name="description" content="Tracks petrol price cycles in Victoria, to show when to fill up and which stations tend to be cheapest.">
 <meta name="version" content="dev">
 <meta name="theme-color" content="#004b57">
 <link rel="manifest" href="manifest.webmanifest">
@@ -37,34 +37,27 @@
 }
 </script>
 <main>
-<div data-view="prices">
-  <div class="band"><div class="wrap">
-    <button type="button" id="check">Check prices near me</button>
-    <details id="elsewhere"><summary>Search somewhere else</summary>
-      <form id="place"><label for="where">Suburb or postcode</label><input id="where" autocomplete="postal-code" enterkeyhint="search"><button>Search</button></form></details>
-    <p id="msg" role="status"></p>
-    <div id="board" hidden></div>
-  </div></div>
-  <div class="wrap">
-    <section id="empty" hidden><h2>No prices saved yet</h2>
-      <p>Add a Google Maps key under Setup to check prices now. Daily prices appear here after the first collection.</p>
-      <button type="button" id="sample">Try it with made-up prices</button></section>
-    <section id="confirm" hidden><h2>Check the top 3 first</h2>
-      <p>Look these up, then type any price that's different or tap Same.</p>
-      <div class="links"><a href="https://service.vic.gov.au/fuel" target="_blank" rel="noopener">Open Servo Saver</a><a href="https://petrolspy.com.au/" target="_blank" rel="noopener">Open PetrolSpy</a></div>
-      <ol id="top3"></ol><p id="checked" role="status"></p></section>
-    <section id="results" hidden><h2>Cheapest for the whole trip</h2>
-      <p id="basis"></p><ol id="list"></ol><button type="button" id="more" class="plain" hidden>Show more stations</button></section>
-    <section id="addown" hidden><details><summary>Add a station that's not listed</summary>
-      <form id="own" class="grid"><label class="wide">Station, starting with the brand<input id="o-name" maxlength="60" required placeholder="e.g. Ampol Smith Street"></label>
-        <label>Price, cents a litre<input id="o-price" inputmode="decimal" required placeholder="e.g. 189.9"></label>
-        <label>Distance from here, km<input id="o-km" type="number" inputmode="decimal" min="0" max="200" step="0.1" required></label>
-        <button>Add station</button><p id="o-msg" role="status" class="wide"></p></form></details></section>
-  </div>
+<div class="band" data-view="cycle stations"><div class="wrap">
+  <details id="elsewhere"><summary>Set your location</summary>
+    <button type="button" id="locate">Use my location</button>
+    <form id="place"><label for="where">or a suburb or postcode</label><input id="where" autocomplete="postal-code" enterkeyhint="search"><button>Search</button></form></details>
+  <p id="msg" role="status"></p>
+  <div data-view="cycle"><div id="board" hidden></div></div>
+</div></div>
+<div data-view="cycle stations" class="wrap">
+  <section id="empty" hidden><h2>No prices saved yet</h2>
+    <p>Daily prices start once the Servo Saver key is added. Buying advice follows after 28 days.</p>
+    <button type="button" id="sample">Try it with made-up prices</button></section>
 </div>
-<div data-view="timing" class="wrap" hidden>
-  <section id="when"><h2>Is now a good time?</h2><p id="verdict"></p><svg id="chart" role="img" aria-label="Typical local price by day" hidden></svg>
-    <p><a href="https://www.accc.gov.au/consumers/petrol-and-fuel/petrol-price-cycles-in-the-5-largest-cities" target="_blank" rel="noopener">See the ACCC's buying tips for Melbourne</a></p></section>
+<div data-view="stations" class="wrap" hidden>
+  <section id="nowhere" hidden><h2>Set your location first</h2><p>Then the stations near you are ranked here.</p></section>
+  <section id="results" hidden><h2>Cheapest for the whole trip</h2>
+    <p id="basis"></p><ol id="list"></ol><button type="button" id="more" class="plain" hidden>Show more stations</button></section>
+</div>
+<div data-view="cycle" class="wrap">
+  <section id="history" hidden><h2>Price cycle</h2><p id="range"></p><svg id="chart" role="img" aria-label="Typical price by day"></svg></section>
+  <section><h2>What the ACCC says</h2>
+    <p><a href="https://www.accc.gov.au/consumers/petrol-and-fuel/petrol-price-cycles-in-the-5-largest-cities" target="_blank" rel="noopener">See its current buying tips for Melbourne</a></p></section>
   <section><h2>7-Eleven Price Lock</h2>
     <p id="lock-now"></p><p id="lock-advice"></p>
     <form id="lock" class="grid"><label>Price you locked, cents a litre<input id="lock-price" type="number" inputmode="decimal" min="50" max="500" step="0.1" required></label>
@@ -88,11 +81,8 @@
     <label>Litres per fill<input id="litres" type="number" inputmode="numeric" min="1" max="200"></label>
     <label>Litres used per 100 km<input id="economy" type="number" inputmode="decimal" min="1" max="40" step="0.1"></label>
     <label>Furthest drive, km<input id="radius" type="number" inputmode="numeric" min="1" max="200"></label></div></section>
-  <section><h2>Google Maps key</h2>
-    <p>Needed for current prices. Each check uses up to five of Google's 1,000 free monthly searches. <span id="used"></span></p>
-    <label>Key<input id="key" type="password" autocomplete="off" spellcheck="false"></label></section>
-  <section class="small"><p>Daily fuel price data from Service Victoria, published about 24 hours after it was reported. Current prices from Google Maps, or typed in by you. This app is not endorsed by the Victorian Government.</p></section>
+  <section class="small"><p>Daily fuel price data from Service Victoria, published about 24 hours after it was reported. Prices may have changed since. This app is not endorsed by the Victorian Government.</p></section>
 </div>
 </main>
-<nav aria-label="Screens"><a href="#prices">Prices</a><a href="#timing">Timing</a><a href="#setup">Setup</a></nav>
+<nav aria-label="Screens"><a href="#cycle">Cycle</a><a href="#stations">Stations</a><a href="#setup">Setup</a></nav>
 <script type="module" src="app.js"></script></body></html>

@@ -4,8 +4,8 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildSnapshot, addToMonth, priceDate, save } from '../scripts/collect.mjs';
-import { OFFERS, lockActive, lockOffer, rank, bestDiscount, findPlace, trend, timing, straightKm, lastReset, nextReset, ageRisk, parsePrice, withChecked, typedStations } from '../site/logic.js';
-import { readPlace, merge, brandOf, livePrices, MAX_SEARCHES } from '../site/live.js';
+import { OFFERS, lockActive, lockOffer, rank, bestDiscount, findPlace, trend, timing, straightKm } from '../site/logic.js';
+import { brandOf } from '../site/brands.js';
 
 const detail = (id, price, extra = {}) => ({
   fuelStation: { id, name: id, brandId: 'b1', address: '1 Main St, Carlton VIC 3000', location: { latitude: -37.81, longitude: 144.96 } },
@@ -76,25 +76,6 @@ test('timing waits for four weeks then judges', () => {
   assert.deepEqual(trend([{ dates: ['d'], prices: { a: [1], b: [3], c: [null] } }], ['a', 'b', 'c', 'z']), [{ date: 'd', low: 1, mid: 3 }]);
 });
 
-const place = (id, name, lat, cents, updateTime = '2026-12-22T09:00:00Z', currencyCode = 'AUD') => ({
-  id, displayName: { text: name }, formattedAddress: 'x', location: { latitude: lat, longitude: 144.96 },
-  fuelOptions: { fuelPrices: [{ type: 'SP91', updateTime, price: { currencyCode, units: String(Math.floor(cents / 100)), nanos: Math.round(cents % 100 * 1e7) } }] },
-});
-test('Google places are read as cents, skipping other currencies', () => {
-  assert.equal(readPlace(place('a', 'bp', -37.8, 195.9)).p.U91, 195.9);
-  assert.deepEqual(readPlace(place('a', 'bp', -37.8, 195.9, undefined, 'USD')).p, {});
-  assert.deepEqual(readPlace({ id: 'a', location: { latitude: 1, longitude: 2 } }).p, {});
-});
-test('live prices replace older ones, never newer ones, and match by brand and place', () => {
-  const gov = [{ id: '1', name: 'BP Carlton', brand: 'BP', address: '', lat: -37.8, lon: 144.96, p: { U91: 180 } }];
-  const when = Date.parse('2026-12-21T09:00:00Z');
-  const run = (...g) => merge(gov, g.map(readPlace), when);
-  assert.equal(run(place('a', 'bp', -37.8005, 190))[0].p.U91, 190);
-  assert.equal(run(place('a', 'bp', -37.8005, 190, '2026-12-19T00:00:00Z'))[0].p.U91, 180);
-  assert.equal(run(place('a', '7-Eleven', -37.8005, 190)).length, 2);
-  assert.equal(run(place('a', 'bp', -37.81, 190)).length, 2);
-  assert.equal(gov[0].p.U91, 180);
-});
 test('brand names agree across sources', () => {
   assert.equal(brandOf('Shell Reddy Express Example'), 'Shell');
   assert.equal(brandOf('United Petroleum Northtown'), 'United');
@@ -120,54 +101,4 @@ test('a lock lasts 7 days and only for its fuel', () => {
 test('the likely lock price is the cheapest of the five closest 7-Elevens', () => {
   const s = [1, 2, 3, 4, 5, 6].map(k => st(`s${k}`, k, k === 6 ? 100 : 180 + k, '7-Eleven'));
   assert.equal(lockOffer([...s, st('x', 0, 90, 'BP')], here, 'U91').id, 's1');
-});
-
-const T = Date.parse;
-test('the daily reset is 6am in Melbourne, including across daylight saving', () => {
-  assert.equal(lastReset(T('2026-12-23T03:00:30Z')), T('2026-12-22T19:00:00Z')); // 2pm, reset at 6am the same day
-  assert.equal(lastReset(T('2026-12-22T18:59:00Z')), T('2026-12-21T19:00:00Z')); // 5:59am belongs to the day before
-  assert.equal(nextReset(T('2026-12-23T03:00:00Z')), T('2026-12-23T19:00:00Z'));
-  assert.equal(nextReset(T('2026-04-04T09:00:00Z')), T('2026-04-04T20:00:00Z')); // clocks go back on 5 April
-  assert.equal(nextReset(T('2026-10-03T09:00:00Z')), T('2026-10-03T19:00:00Z')); // clocks go forward on 4 October
-});
-const noon = T('2026-12-23T01:00:00Z');
-test('older prices rank lower without changing the cost shown', () => {
-  assert.equal(ageRisk(undefined, noon), 0);
-  assert.equal(ageRisk(noon - 36e5, noon), 0);
-  assert.equal(ageRisk(noon - 10 * 36e5, noon), 2);
-  assert.equal(ageRisk(noon - 30 * 864e5, noon), 8);
-  const old = { ...st('old', 1, 180), seen: { U91: noon - 3 * 864e5 } }, fresh = { ...st('fresh', 1, 182), seen: { U91: noon } };
-  const { rows } = rank([old, fresh], { ...opt, now: noon });
-  assert.deepEqual(rows.map(r => r.s.id), ['fresh', 'old']);
-  assert.equal(rows[1].fill, 90);
-});
-test('typed prices accept cents or dollars and refuse nonsense', () => {
-  assert.equal(parsePrice('189.9'), 189.9);
-  assert.equal(parsePrice('$1.899'), 189.9);
-  for (const bad of ['', 'abc', '20', '900']) assert.equal(parsePrice(bad), null);
-});
-test('a checked price wins until 6am unless a newer one arrives', () => {
-  const run = (seen, now) => withChecked([{ ...st('a', 1, 180), seen: { U91: seen } }], { a: { U91: { price: 190, at: noon } } }, 0, now)[0].p.U91;
-  assert.equal(run(noon - 1, noon + 36e5), 190);
-  assert.equal(run(noon + 1, noon + 36e5), 180);
-  assert.equal(run(noon - 1, noon + 24 * 36e5), 180);
-});
-test('a station typed in is ranked by its distance, with discounts, near where it was added', () => {
-  const t = { id: 't', name: 'Ampol Example', km: 4, price: 180, fuel: 'U91', at: noon, ...here };
-  const r = rank(typedStations([t], here, noon), { ...opt, now: noon, discounts: [{ ...OFFERS[1], on: true }] }).rows[0];
-  assert.equal(r.km, 4);
-  assert.equal(r.fill, 88);
-  assert.equal(typedStations([t], { lat: -37.7, lon: 144.96 }, noon).length, 0);
-});
-test('the live check searches wider, within its limit', async t => {
-  const asked = [];
-  t.mock.method(globalThis, 'fetch', async (_, o) => {
-    const c = JSON.parse(o.body).locationRestriction.circle.center;
-    asked.push(c);
-    return Response.json({ places: Array.from({ length: 20 }, (_, i) => ({ id: `${asked.length}-${i}`, location: { latitude: c.latitude + i * 0.002, longitude: c.longitude } })) });
-  });
-  let counted = 0;
-  assert.equal((await livePrices('k', here, 30, [], () => counted++)).length, 100);
-  assert.equal(counted, MAX_SEARCHES);
-  assert.equal(new Set(asked.map(c => `${c.latitude},${c.longitude}`)).size, 5);
 });

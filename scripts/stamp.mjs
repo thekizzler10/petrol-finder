@@ -11,7 +11,7 @@ const edit = async (file, change) => {
   await writeFile(at, after);
 };
 await edit('index.html', s => s.replace(/(href="style\.css|src="app\.js)"/g, `$1?v=${version}"`).replace('name="version" content="dev"', `name="version" content="${version}"`));
-for (const file of (await readdir(dir)).filter(f => f.endsWith('.js') && f !== 'sample.js')) {
+for (const file of (await readdir(dir)).filter(f => f.endsWith('.js') && !['sample.js', 'brands.js'].includes(f))) {
   await edit(file, s => s.replace(/(from |import\()'(\.\/\w+\.js)'/g, `$1'$2?v=${version}'`));
 }
 await writeFile(path.join(dir, 'version.txt'), version);
